@@ -1,0 +1,992 @@
+Lab 1 
+
+# Create Simulator
+set ns [new Simulator]
+
+# Open trace files
+set tf [open prog1.tr w]
+$ns trace-all $tf
+
+set nf [open prog1.nam w]
+$ns namtrace-all $nf
+
+# Create four nodes
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+
+# Set packet colors
+$ns color 1 Red
+$ns color 2 Blue
+
+# Give labels to nodes
+$n0 label "Source/udp0"
+$n1 label "Source/udp1"
+$n2 label "Router"
+$n3 label "Destination/Null"
+
+# Create duplex links
+$ns duplex-link $n0 $n2 100Mb 300ms DropTail
+$ns duplex-link $n1 $n2 10Mb 300ms DropTail
+$ns duplex-link $n2 $n3 1Mb 300ms DropTail
+
+# Set queue limits
+$ns queue-limit $n0 $n2 1
+$ns queue-limit $n1 $n2 1
+$ns queue-limit $n2 $n3 1
+
+# Create UDP agent 0
+set udp0 [new Agent/UDP]
+$ns attach-agent $n0 $udp0
+
+set cbr0 [new Application/Traffic/CBR]
+$cbr0 attach-agent $udp0
+
+# Create UDP agent 1
+set udp1 [new Agent/UDP]
+$ns attach-agent $n1 $udp1
+
+set cbr1 [new Application/Traffic/CBR]
+$cbr1 attach-agent $udp1
+
+# Create Null agent
+set null3 [new Agent/Null]
+$ns attach-agent $n3 $null3
+
+# Set packet colors
+$udp0 set class_ 1
+$udp1 set class_ 2
+
+# Connect agents
+$ns connect $udp0 $null3
+$ns connect $udp1 $null3
+
+# Set packet size
+$cbr0 set packetSize_ 500
+$cbr1 set packetSize_ 500
+
+# Set packet interval
+$cbr0 set interval_ 0.005
+$cbr1 set interval_ 0.005
+
+# Finish procedure
+proc finish {} {
+    global ns tf nf
+
+    $ns flush-trace
+
+    close $tf
+    close $nf
+
+    exec nam prog1.nam &
+    exit 0
+}
+
+# Schedule events
+$ns at 0.1 "$cbr0 start"
+$ns at 0.1 "$cbr1 start"
+
+$ns at 9.9 "$cbr0 stop"
+$ns at 9.9 "$cbr1 stop"
+
+$ns at 10.0 "finish"
+
+# Run simulation
+$ns run
+
+
+Lab 2
+
+# Create Simulator
+set ns [new Simulator]
+
+# Use colors to differentiate traffic
+$ns color 1 Blue
+$ns color 2 Red
+
+# Open trace files
+set ntrace [open pg2.tr w]
+$ns trace-all $ntrace
+
+set namfile [open pg2.nam w]
+$ns namtrace-all $namfile
+
+# Finish Procedure
+proc Finish {} {
+    global ns ntrace namfile
+
+    # Save and close trace files
+    $ns flush-trace
+    close $ntrace
+    close $namfile
+
+    # Open Network Animator
+    exec nam pg2.nam &
+
+    # Count dropped ping packets
+    puts "The number of ping packets dropped are"
+
+    set drops [exec grep "^d" pg2.tr | cut -d " " -f 5 | grep -c "ping"]
+
+    puts $drops
+
+    exit 0
+}
+
+# Create six nodes
+for {set i 0} {$i < 6} {incr i} {
+    set n($i) [$ns node]
+}
+
+# Connect six nodes
+for {set j 0} {$j < 5} {incr j} {
+    $ns duplex-link $n($j) $n([expr $j+1]) 0.1Mb 10ms DropTail
+}
+
+# Define receive function for Ping agent
+Agent/Ping instproc recv {from rtt} {
+    $self instvar node_
+
+    puts "node [$node_ id] received ping answer from $from with round trip time $rtt ms"
+}
+
+# Create Ping agents
+set p0 [new Agent/Ping]
+$p0 set class_ 1
+$ns attach-agent $n(0) $p0
+
+set p1 [new Agent/Ping]
+$p1 set class_ 1
+$ns attach-agent $n(5) $p1
+
+# Connect Ping agents
+$ns connect $p0 $p1
+
+# Set queue size
+$ns queue-limit $n(2) $n(3) 2
+
+# Display queue position
+$ns duplex-link-op $n(2) $n(3) queuePos 0.5
+
+# Create TCP traffic to generate congestion
+set tcp0 [new Agent/TCP]
+$tcp0 set class_ 2
+$ns attach-agent $n(2) $tcp0
+
+set sink0 [new Agent/TCPSink]
+$ns attach-agent $n(4) $sink0
+
+$ns connect $tcp0 $sink0
+
+# Create CBR traffic over TCP
+set cbr0 [new Application/Traffic/CBR]
+$cbr0 set packetSize_ 500
+$cbr0 set rate_ 1Mb
+$cbr0 attach-agent $tcp0
+
+# Schedule events
+$ns at 0.2 "$p0 send"
+$ns at 0.4 "$p1 send"
+$ns at 0.4 "$cbr0 start"
+
+$ns at 0.8 "$p0 send"
+$ns at 1.0 "$p1 send"
+
+$ns at 1.2 "$cbr0 stop"
+
+$ns at 1.4 "$p0 send"
+$ns at 1.6 "$p1 send"
+
+$ns at 1.8 "Finish"
+
+# Run simulation
+$ns run
+
+
+Lab 3 
+
+# Create Simulator
+set ns [new Simulator]
+
+# Set packet colors
+$ns color 1 Red
+$ns color 2 Blue
+
+# Open NAM and trace files
+set na [open Lab3.nam w]
+$ns namtrace-all $na
+
+set nt [open Lab3.tr w]
+$ns trace-all $nt
+
+# Open congestion window files
+set ng1 [open tcp1.xg w]
+set ng2 [open tcp2.xg w]
+
+# Create six nodes
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+set n4 [$ns node]
+set n5 [$ns node]
+
+# Create two Ethernet LANs
+$ns make-lan "$n0 $n1 $n2" 1Mb 10ms LL Queue/DropTail Mac/802_3
+$ns make-lan "$n3 $n4 $n5" 2Mb 10ms LL Queue/DropTail Mac/802_3
+
+# Connect the two LANs
+$ns duplex-link $n0 $n3 1Mb 10ms DropTail
+
+# Create TCP agents
+set tcp1 [new Agent/TCP]
+set tcp2 [new Agent/TCP]
+
+# Set packet colors
+$tcp1 set class_ 1
+$tcp2 set class_ 2
+
+# Create CBR applications
+set cbr1 [new Application/Traffic/CBR]
+set cbr2 [new Application/Traffic/CBR]
+
+# Configure traffic
+$cbr1 set packetSize_ 1000
+$cbr1 set rate_ 0.8Mb
+
+$cbr2 set packetSize_ 1000
+$cbr2 set rate_ 0.8Mb
+
+# Attach TCP agents to nodes
+$ns attach-agent $n4 $tcp1
+$ns attach-agent $n1 $tcp2
+
+# Attach CBR applications to TCP agents
+$cbr1 attach-agent $tcp1
+$cbr2 attach-agent $tcp2
+
+# Create TCP sinks
+set sink1 [new Agent/TCPSink]
+set sink2 [new Agent/TCPSink]
+
+# Attach sinks
+$ns attach-agent $n2 $sink1
+$ns attach-agent $n5 $sink2
+
+# Connect source and destination
+$ns connect $tcp1 $sink1
+$ns connect $tcp2 $sink2
+
+# Procedure to draw congestion window
+proc Draw {Agent File} {
+    global ns
+
+    set Cong [$Agent set cwnd_]
+    set Time [$ns now]
+
+    puts $File "$Time $Cong"
+
+    $ns at [expr $Time + 0.01] "Draw $Agent $File"
+}
+
+# Finish procedure
+proc End {} {
+    global ns na nt ng1 ng2
+
+    $ns flush-trace
+
+    close $na
+    close $nt
+    close $ng1
+    close $ng2
+
+    exec nam Lab3.nam &
+    exec xgraph tcp1.xg tcp2.xg &
+
+    exit 0
+}
+
+# Start traffic
+$ns at 0.0 "$cbr1 start"
+$ns at 0.7 "$cbr2 start"
+
+# Start congestion window monitoring
+$ns at 0.0 "Draw $tcp1 $ng1"
+$ns at 0.0 "Draw $tcp2 $ng2"
+
+# Stop simulation
+$ns at 10.0 "End"
+
+# Run simulation
+$ns run
+
+
+Lab 4
+
+import java.util.Scanner;
+
+public class CRC_CCITT_Custom {
+
+    public static String computeCRC(String data, String divisor) {
+
+        int dataLength = data.length();
+        int divisorLength = divisor.length();
+
+        String paddedData = data + "0".repeat(divisorLength - 1);
+
+        char[] dataBits = paddedData.toCharArray();
+        char[] divisorBits = divisor.toCharArray();
+
+        for (int i = 0; i < dataLength; i++) {
+
+            if (dataBits[i] == '1') {
+
+                for (int j = 0; j < divisorLength; j++) {
+
+                    dataBits[i + j] =
+                        dataBits[i + j] == divisorBits[j] ? '0' : '1';
+                }
+            }
+        }
+
+        StringBuilder remainder = new StringBuilder();
+
+        for (int k = dataLength; k < dataBits.length; k++) {
+            remainder.append(dataBits[k]);
+        }
+
+        return remainder.toString();
+    }
+
+    public static void main(String[] args) {
+
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.println("Enter the size of data (in bits): ");
+        int dataSize = scanner.nextInt();
+
+        scanner.nextLine();
+
+        System.out.println("Enter the binary data: ");
+        String data = scanner.nextLine();
+
+        if (data.length() != dataSize) {
+            System.out.println("Error: Data length does not match the specified size.");
+            scanner.close();
+            return;
+        }
+
+        System.out.println("Enter the divisor (polynomial) in binary: ");
+        String divisor = scanner.nextLine();
+
+        if (!data.matches("[01]+") || !divisor.matches("[01]+")
+                || divisor.length() < 2 || divisor.charAt(0) != '1') {
+            System.out.println("Error: Enter valid binary data and divisor.");
+            scanner.close();
+            return;
+        }
+
+        String crcRemainder = computeCRC(data, divisor);
+
+        System.out.println("Computed CRC remainder: " + crcRemainder);
+
+        System.out.println("Transmitted data with CRC remainder: " + data + crcRemainder);
+
+        scanner.close();
+    }
+}
+
+
+Lab 5
+
+import java.util.Scanner;
+
+class SlidingWindowProtocol {
+
+    private int windowSize;
+    private int[] frameStatus;
+    private int totalFrames;
+
+    public SlidingWindowProtocol(int totalFrames, int windowSize) {
+        this.totalFrames = totalFrames;
+        this.windowSize = windowSize;
+        this.frameStatus = new int[totalFrames];
+    }
+
+    public void simulateTransmission() {
+
+        int sentFrames = 0;
+        Scanner sc = new Scanner(System.in);
+
+        while (sentFrames < totalFrames) {
+
+            int framesToSend = Math.min(windowSize, totalFrames - sentFrames);
+
+            System.out.println("\nSending frames: ");
+
+            for (int i = sentFrames; i < sentFrames + framesToSend; i++) {
+                System.out.println("Frame " + (i + 1) + " sent.");
+                frameStatus[i] = 1;
+            }
+
+            for (int i = sentFrames; i < sentFrames + framesToSend; i++) {
+
+                System.out.print("Is frame " + (i + 1) + " acknowledged? (y/n): ");
+
+                char ack = sc.next().charAt(0);
+
+                if (ack == 'y' || ack == 'Y') {
+                    System.out.println("Frame " + (i + 1) + " acknowledged.");
+                    frameStatus[i] = 2;
+                } else {
+                    System.out.println("Frame " + (i + 1) + " not acknowledged. Resending from frame " + (i + 1) + ".");
+                    sentFrames = i;
+                    break;
+                }
+
+                if (i == sentFrames + framesToSend - 1) {
+                    sentFrames += framesToSend;
+                }
+            }
+        }
+
+        System.out.println("\nAll frames have been transmitted successfully!");
+        sc.close();
+    }
+}
+
+public class Main {
+
+    public static void main(String[] args) {
+
+        Scanner sc = new Scanner(System.in);
+
+        System.out.print("Enter the total number of frames: ");
+        int totalFrames = sc.nextInt();
+
+        System.out.print("Enter the window size: ");
+        int windowSize = sc.nextInt();
+
+        SlidingWindowProtocol swp = new SlidingWindowProtocol(totalFrames, windowSize);
+
+        swp.simulateTransmission();
+
+        sc.close();
+    }
+}
+
+
+Lab 6
+
+import java.util.Arrays;
+
+class Edge {
+    int source, destination, weight;
+
+    Edge(int source, int destination, int weight) {
+        this.source = source;
+        this.destination = destination;
+        this.weight = weight;
+    }
+}
+
+public class BellmanFordPathVector {
+
+    static final int INF = Integer.MAX_VALUE;
+
+    public static void bellmanFord(Edge[] edges, int V, int E, int src) {
+
+        int[] distance = new int[V];
+        int[] parent = new int[V];
+
+        Arrays.fill(distance, INF);
+        Arrays.fill(parent, -1);
+
+        distance[src] = 0;
+
+        // Relax all edges V-1 times
+        for (int i = 0; i < V - 1; i++) {
+
+            for (int j = 0; j < E; j++) {
+
+                int u = edges[j].source;
+                int v = edges[j].destination;
+                int weight = edges[j].weight;
+
+                if (distance[u] != INF &&
+                    distance[u] + weight < distance[v]) {
+
+                    distance[v] = distance[u] + weight;
+                    parent[v] = u;
+                }
+            }
+        }
+
+        // Check negative-weight cycles
+        for (int j = 0; j < E; j++) {
+
+            int u = edges[j].source;
+            int v = edges[j].destination;
+            int weight = edges[j].weight;
+
+            if (distance[u] != INF &&
+                distance[u] + weight < distance[v]) {
+
+                System.out.println("Graph contains a negative-weight cycle.");
+                return;
+            }
+        }
+
+        printShortestPaths(distance, parent, V);
+        pathVectorRouting(distance, parent, V);
+    }
+
+    // Path Vector Routing Algorithm
+    public static void pathVectorRouting(int[] distance, int[] parent, int V) {
+
+        System.out.println("\nPath Vector Routing Algorithm:");
+
+        for (int i = 0; i < V; i++) {
+
+            System.out.print("Node " + i + ": ");
+
+            if (distance[i] == INF) {
+                System.out.println("No route");
+            } else {
+                printPath(parent, i);
+                System.out.println();
+            }
+        }
+    }
+
+    // Print shortest paths
+    private static void printShortestPaths(int[] distance, int[] parent, int V) {
+
+        System.out.println("\nVertex\tDistance\tPath");
+
+        for (int i = 0; i < V; i++) {
+
+            System.out.print(i + "\t");
+
+            if (distance[i] == INF) {
+                System.out.println("INF\t\tNo path");
+            } else {
+                System.out.print(distance[i] + "\t\t");
+                printPath(parent, i);
+                System.out.println();
+            }
+        }
+    }
+
+    // Print path recursively
+    private static void printPath(int[] parent, int vertex) {
+
+        if (vertex == -1) {
+            return;
+        }
+
+        printPath(parent, parent[vertex]);
+        System.out.print(vertex + " ");
+    }
+
+    public static void main(String[] args) {
+
+        int V = 5;
+        int E = 8;
+
+        Edge[] edges = new Edge[E];
+
+        edges[0] = new Edge(0, 1, -1);
+        edges[1] = new Edge(0, 2, 4);
+        edges[2] = new Edge(1, 2, 3);
+        edges[3] = new Edge(1, 3, 2);
+        edges[4] = new Edge(1, 4, 2);
+        edges[5] = new Edge(3, 2, 5);
+        edges[6] = new Edge(3, 1, 1);
+        edges[7] = new Edge(4, 3, -3);
+
+        int src = 0;
+
+        System.out.println("Bellman-Ford Algorithm:");
+
+        bellmanFord(edges, V, E, src);
+    }
+}
+
+
+Lab 7
+
+
+server.java 
+
+import java.net.*;
+import java.io.*;
+
+public class server {
+
+    public static void main(String[] args) throws IOException {
+
+        ServerSocket serverSocket = new ServerSocket(4000);
+
+        System.out.println("Server listening on port 4000...");
+
+        while (true) {
+
+            Socket socket = serverSocket.accept();
+
+            System.out.println("Client connected: " + socket.getInetAddress());
+
+            DataInputStream dis = new DataInputStream(socket.getInputStream());
+            DataOutputStream dos = new DataOutputStream(socket.getOutputStream());
+
+            String filename = dis.readUTF();
+
+            System.out.println("Client requested file: " + filename);
+
+            File file = new File(filename);
+
+            if (!file.exists() || !file.isFile()) {
+
+                dos.writeUTF("ERROR");
+                dos.flush();
+
+                System.out.println("File not found or not a file: " + filename);
+
+            } else {
+
+                dos.writeUTF("OK");
+                dos.writeLong(file.length());
+
+                FileInputStream fis = new FileInputStream(file);
+
+                byte[] buffer = new byte[4096];
+                int bytesRead;
+
+                while ((bytesRead = fis.read(buffer)) != -1) {
+                    dos.write(buffer, 0, bytesRead);
+                }
+
+                System.out.println("File sent successfully.");
+
+                fis.close();
+            }
+
+            socket.close();
+        }
+    }
+}
+
+client.java
+
+import java.net.*;
+import java.io.*;
+import java.util.Scanner;
+
+public class client {
+
+    public static void main(String[] args) throws IOException {
+
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.print("Enter the filename: ");
+        String filename = scanner.nextLine();
+
+        Socket socket = new Socket("localhost", 4000);
+
+        System.out.println("Connected to server.");
+
+        DataOutputStream dos = new DataOutputStream(socket.getOutputStream());
+        DataInputStream dis = new DataInputStream(socket.getInputStream());
+
+        dos.writeUTF(filename);
+
+        String response = dis.readUTF();
+
+        if (response.equals("ERROR")) {
+
+            System.out.println("File not found or not a file on the server.");
+
+        } else {
+
+            System.out.println("Receiving file...");
+
+            long fileSize = dis.readLong();
+
+            FileOutputStream fos = new FileOutputStream(filename);
+
+            byte[] buffer = new byte[4096];
+            long remaining = fileSize;
+
+            while (remaining > 0) {
+
+                int bytesRead = dis.read(buffer, 0,
+                        (int) Math.min(buffer.length, remaining));
+
+                if (bytesRead == -1) {
+                    throw new EOFException("File transfer interrupted.");
+                }
+
+                fos.write(buffer, 0, bytesRead);
+                remaining -= bytesRead;
+            }
+
+            System.out.println("File received successfully.");
+
+            fos.close();
+        }
+
+        socket.close();
+        scanner.close();
+    }
+}
+
+Lab 8 
+
+udpserver.java 
+
+import java.net.*;
+import java.io.*;
+
+public class udpserver {
+
+    public static void main(String[] args) throws Exception {
+
+        int port = 3333;
+
+        DatagramSocket serverSocket = new DatagramSocket(port);
+
+        System.out.println("Server started on port " + port);
+
+        byte[] receiveBuffer = new byte[1024];
+        byte[] sendBuffer;
+
+        while (true) {
+
+            DatagramPacket receivePacket =
+                new DatagramPacket(receiveBuffer, receiveBuffer.length);
+
+            serverSocket.receive(receivePacket);
+
+            String message = new String(
+                receivePacket.getData(), 0, receivePacket.getLength());
+
+            System.out.println("Client: " + message);
+
+            String ack = "Message received";
+
+            sendBuffer = ack.getBytes();
+
+            DatagramPacket ackPacket = new DatagramPacket(
+                sendBuffer,
+                sendBuffer.length,
+                receivePacket.getAddress(),
+                receivePacket.getPort()
+            );
+
+            serverSocket.send(ackPacket);
+
+            if (message.equalsIgnoreCase("stop")) {
+                break;
+            }
+        }
+
+        serverSocket.close();
+
+        System.out.println("Server stopped.");
+    }
+}
+
+udpclient.java
+import java.net.*;
+import java.io.*;
+
+public class udpclient {
+
+    public static void main(String[] args) throws Exception {
+
+        int port = 3333;
+        String serverAddress = "localhost";
+
+        DatagramSocket clientSocket = new DatagramSocket();
+
+        BufferedReader br = new BufferedReader(
+            new InputStreamReader(System.in));
+
+        String message;
+
+        while (true) {
+
+            message = br.readLine();
+
+            byte[] sendBuffer = message.getBytes();
+
+            DatagramPacket sendPacket = new DatagramPacket(
+                sendBuffer,
+                sendBuffer.length,
+                InetAddress.getByName(serverAddress),
+                port
+            );
+
+            clientSocket.send(sendPacket);
+
+            if (message.equalsIgnoreCase("stop")) {
+                break;
+            }
+
+            byte[] receiveBuffer = new byte[1024];
+
+            DatagramPacket receivePacket =
+                new DatagramPacket(receiveBuffer, receiveBuffer.length);
+
+            clientSocket.receive(receivePacket);
+
+            String ack = new String(
+                receivePacket.getData(), 0, receivePacket.getLength());
+
+            System.out.println("Server: " + ack);
+        }
+
+        clientSocket.close();
+
+        System.out.println("Client stopped.");
+    }
+}
+
+
+Lab 9
+
+import java.math.BigInteger;
+import java.security.SecureRandom;
+import java.util.Scanner;
+
+public class RSA {
+
+    private BigInteger p, q, N, e, d;
+
+    public RSA() {
+        generateKeys();
+    }
+
+    private void generateKeys() {
+
+        SecureRandom random = new SecureRandom();
+
+        p = BigInteger.probablePrime(512, random);
+        q = BigInteger.probablePrime(512, random);
+
+        N = p.multiply(q);
+
+        BigInteger phiN = p.subtract(BigInteger.ONE)
+                .multiply(q.subtract(BigInteger.ONE));
+
+        e = BigInteger.probablePrime(512, random);
+
+        while (!e.gcd(phiN).equals(BigInteger.ONE)) {
+            e = e.add(BigInteger.ONE);
+        }
+
+        d = e.modInverse(phiN);
+    }
+
+    public BigInteger encrypt(BigInteger message) {
+        return message.modPow(e, N);
+    }
+
+    public BigInteger decrypt(BigInteger ciphertext) {
+        return ciphertext.modPow(d, N);
+    }
+
+    public static void main(String[] args) {
+
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.print("Enter the message to encrypt: ");
+
+        String message = scanner.nextLine();
+
+        RSA rsa = new RSA();
+
+        BigInteger plaintext = new BigInteger(1, message.getBytes());
+
+        BigInteger ciphertext = rsa.encrypt(plaintext);
+
+        BigInteger decryptedText = rsa.decrypt(ciphertext);
+
+        System.out.println("Encrypted message: " + ciphertext);
+
+        System.out.println("Decrypted message: " +
+                new String(decryptedText.toByteArray()).substring(1));
+
+        scanner.close();
+    }
+}
+
+
+Lab 10 
+
+import java.util.Timer;
+import java.util.TimerTask;
+
+public class LeakyBucketAlgorithm {
+
+    private static final int BUCKET_SIZE = 10;
+    private static final int TOKEN_RATE = 2;
+
+    private int currentTokens;
+    private Timer timer;
+
+    public LeakyBucketAlgorithm() {
+
+        currentTokens = BUCKET_SIZE;
+        timer = new Timer();
+
+        timer.scheduleAtFixedRate(
+            new TokenRefillTask(), 0, 1000 / TOKEN_RATE);
+    }
+
+    public synchronized boolean sendPacket() {
+
+        if (currentTokens > 0) {
+            currentTokens--;
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    private class TokenRefillTask extends TimerTask {
+
+        @Override
+        public void run() {
+
+            if (currentTokens < BUCKET_SIZE) {
+                currentTokens++;
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+
+        LeakyBucketAlgorithm leakyBucket =
+            new LeakyBucketAlgorithm();
+
+        for (int i = 0; i < 20; i++) {
+
+            if (leakyBucket.sendPacket()) {
+                System.out.println("Packet sent: " + i);
+            } else {
+                System.out.println("Packet dropped: " + i);
+            }
+
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+
+        leakyBucket.timer.cancel();
+    }
+}
+
